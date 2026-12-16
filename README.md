@@ -16,3 +16,6 @@ Cada aula é um commit, mostrando a evolução do aprendizado.
 - Python 3.14
 - Git e GitHub
 - VS Code
+- `vogais.py` e `palindromo.py` — Aula 6: strings e slicing
+- `idade_segura.py` e `salvar_produto.py` — Aula 7: try/except e JSON
+- `gerenciador_tarefas.py` — Projeto 2: menu, CRUD e salvamento em JSON
