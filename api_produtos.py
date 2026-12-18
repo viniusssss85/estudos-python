@@ -1,19 +1,51 @@
+import sqlite3
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 
 app = FastAPI()
 
-produtos = [
-    {"id": 1, "nome": "Teclado", "preco": 150.0, "estoque": 12},
-    {"id": 2, "nome": "Mouse", "preco": 80.0, "estoque": 5},
-]
-
 
 class ProdutoNovo(BaseModel):
     nome: str
     preco: float
     estoque: int
+
+
+def conectar():
+    conexao = sqlite3.connect("loja.db")
+    conexao.row_factory = sqlite3.Row
+    return conexao
+
+
+def criar_tabela():
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS produtos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        preco REAL NOT NULL,
+        estoque INTEGER NOT NULL
+    )
+    """)
+    cursor.execute("SELECT COUNT(*) FROM produtos")
+    quantidade = cursor.fetchone()[0]
+    if quantidade == 0:
+        cursor.execute(
+            "INSERT INTO produtos (nome, preco, estoque) VALUES (?, ?, ?)",
+            ("Teclado", 150.0, 12),
+        )
+        cursor.execute(
+            "INSERT INTO produtos (nome, preco, estoque) VALUES (?, ?, ?)",
+            ("Mouse", 80.0, 5),
+        )
+    conexao.commit()
+    conexao.close()
+
+
+criar_tabela()
 
 
 @app.get("/")
@@ -23,45 +55,77 @@ def inicio():
 
 @app.get("/produtos")
 def listar_produtos():
-    return produtos
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute("SELECT id, nome, preco, estoque FROM produtos ORDER BY id")
+    linhas = cursor.fetchall()
+    conexao.close()
+    return [dict(linha) for linha in linhas]
 
 
 @app.get("/produtos/{produto_id}")
 def buscar_produto(produto_id: int):
-    for produto in produtos:
-        if produto["id"] == produto_id:
-            return produto
-    raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute(
+        "SELECT id, nome, preco, estoque FROM produtos WHERE id = ?",
+        (produto_id,),
+    )
+    linha = cursor.fetchone()
+    conexao.close()
+    if linha is None:
+        raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    return dict(linha)
 
 
 @app.post("/produtos")
 def criar_produto(produto_novo: ProdutoNovo):
-    novo_id = max(produto["id"] for produto in produtos) + 1
-    produto = {
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute(
+        "INSERT INTO produtos (nome, preco, estoque) VALUES (?, ?, ?)",
+        (produto_novo.nome, produto_novo.preco, produto_novo.estoque),
+    )
+    conexao.commit()
+    novo_id = cursor.lastrowid
+    conexao.close()
+    return {
         "id": novo_id,
         "nome": produto_novo.nome,
         "preco": produto_novo.preco,
         "estoque": produto_novo.estoque,
     }
-    produtos.append(produto)
-    return produto
 
 
 @app.put("/produtos/{produto_id}")
 def atualizar_produto(produto_id: int, produto_novo: ProdutoNovo):
-    for produto in produtos:
-        if produto["id"] == produto_id:
-            produto["nome"] = produto_novo.nome
-            produto["preco"] = produto_novo.preco
-            produto["estoque"] = produto_novo.estoque
-            return produto
-    raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute(
+        "UPDATE produtos SET nome = ?, preco = ?, estoque = ? WHERE id = ?",
+        (produto_novo.nome, produto_novo.preco, produto_novo.estoque, produto_id),
+    )
+    alterados = cursor.rowcount
+    conexao.commit()
+    conexao.close()
+    if alterados == 0:
+        raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    return {
+        "id": produto_id,
+        "nome": produto_novo.nome,
+        "preco": produto_novo.preco,
+        "estoque": produto_novo.estoque,
+    }
 
 
 @app.delete("/produtos/{produto_id}")
 def excluir_produto(produto_id: int):
-    for indice, produto in enumerate(produtos):
-        if produto["id"] == produto_id:
-            produtos.pop(indice)
-            return {"mensagem": "Produto excluido"}
-    raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    conexao = conectar()
+    cursor = conexao.cursor()
+    cursor.execute("DELETE FROM produtos WHERE id = ?", (produto_id,))
+    excluidos = cursor.rowcount
+    conexao.commit()
+    conexao.close()
+    if excluidos == 0:
+        raise HTTPException(status_code=404, detail="Produto nao encontrado")
+    return {"mensagem": "Produto excluido"}
