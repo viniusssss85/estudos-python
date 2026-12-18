@@ -45,3 +45,23 @@ def criar_produto(produto_novo: ProdutoNovo):
     }
     produtos.append(produto)
     return produto
+
+
+@app.put("/produtos/{produto_id}")
+def atualizar_produto(produto_id: int, produto_novo: ProdutoNovo):
+    for produto in produtos:
+        if produto["id"] == produto_id:
+            produto["nome"] = produto_novo.nome
+            produto["preco"] = produto_novo.preco
+            produto["estoque"] = produto_novo.estoque
+            return produto
+    raise HTTPException(status_code=404, detail="Produto nao encontrado")
+
+
+@app.delete("/produtos/{produto_id}")
+def excluir_produto(produto_id: int):
+    for indice, produto in enumerate(produtos):
+        if produto["id"] == produto_id:
+            produtos.pop(indice)
+            return {"mensagem": "Produto excluido"}
+    raise HTTPException(status_code=404, detail="Produto nao encontrado")
